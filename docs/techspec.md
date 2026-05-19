@@ -58,9 +58,10 @@ Define the technical architecture and implementation details for the SSD-based S
 ### 5.2 Public API
 
 - run_batch(p_from_ts, p_to_ts, p_rule_version, p_run_id out)
+- run_batch_with_mode(p_from_ts, p_to_ts, p_rule_version, p_narrative_mode, p_run_id out)
 - score_battle(p_battle_id, p_rule_version)
 - reason_codes(p_battle_id, p_rule_version)
-- build_narrative(p_battle_id, p_trainer_id, p_score, p_reasons)
+- build_narrative(p_battle_id, p_trainer_id, p_score, p_reasons, p_narrative_mode)
 - persist_alert(...)
 
 ### 5.3 Rule Evaluation
@@ -86,6 +87,13 @@ Current rules:
 
 Narrative template includes trainer name, battle id, tier, location, score, reasons, and result.
 
+Narrative mode behavior:
+
+- ANALYST mode: concise, operations-facing wording.
+- DEMO mode: presentation-friendly wording while preserving the same factual fields.
+- Invalid or null mode inputs default to ANALYST for safe backward compatibility.
+- Persisted alerts store narrative_mode with values ANALYST or DEMO.
+
 ## 6. Spec Runner Design
 
 ### 6.1 Package
@@ -97,9 +105,25 @@ Narrative template includes trainer name, battle id, tier, location, score, reas
 Reads `behavior_specs` JSON:
 
 - given_json: trainer_id and optional battle_id
+- when_json: required window_hours
 - then_json: expect_alert, min_score, expected_reason
 
 Writes execution results to `spec_results` with status PASS/FAIL and detail text.
+
+Contract validator rules:
+
+- All three JSON sections (given_json, when_json, then_json) must be present and valid JSON.
+- given_json.trainer_id is required and numeric.
+- given_json.battle_id is optional but must be numeric when present.
+- when_json.window_hours is required and must be greater than zero.
+- then_json.expect_alert is required and must be 0 or 1.
+- then_json.min_score is optional but must be within 0..100 when present.
+
+Validation failure behavior:
+
+- Invalid rows are persisted as controlled FAIL outcomes.
+- Details use a stable, parseable prefix: CONTRACT_ERROR:.
+- Suite execution continues for remaining specs after each contract failure.
 
 ## 7. End-to-End Flow
 
@@ -114,7 +138,7 @@ Writes execution results to `spec_results` with status PASS/FAIL and detail text
 
 - Script-level test in tests/test_integrity_specs.sql.
 - Extended checks in tests/test_integrity_extended.sql cover replay determinism, rule boundaries, and malformed spec handling.
-  - It also covers normal-play no-alert behavior, empty-window batch runs, and constraint rejection cases.
+  - It also covers normal-play no-alert behavior, empty-window batch runs, constraint rejection cases, narrative-mode determinism, and JSON contract validation failures.
 - Full pipeline replay check in tests/test_pipeline_replay.sql runs the entire SQL*Plus flow twice to validate cleanup and rebuild behavior.
 - Assertions:
   - At least one alert is created in seeded run.

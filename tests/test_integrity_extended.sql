@@ -29,9 +29,14 @@ DECLARE
   l_reasons_second VARCHAR2(500);
   l_narrative_first CLOB;
   l_narrative_second CLOB;
+  l_narrative_demo_first CLOB;
+  l_narrative_demo_second CLOB;
+  l_mode_run_id NUMBER;
+  l_mode_row_count NUMBER;
   l_spec_run_id NUMBER;
   l_spec_fail_count NUMBER;
   l_spec_total_count NUMBER;
+  l_spec_contract_fail_count NUMBER;
 BEGIN
   -- Create a unique roster for the win-streak boundary case.
   INSERT INTO trainers (trainer_name, home_region)
@@ -66,6 +71,8 @@ BEGIN
   l_score_second := integrity_engine_pkg.score_battle(l_battle_r2_3, 'POC-V1');
   l_reasons_second := integrity_engine_pkg.reason_codes(l_battle_r2_3, 'POC-V1');
   l_narrative_second := integrity_engine_pkg.build_narrative(l_battle_r2_3, l_r2_trainer_id, l_score_second, l_reasons_second);
+  l_narrative_demo_first := integrity_engine_pkg.build_narrative(l_battle_r2_3, l_r2_trainer_id, l_score_first, l_reasons_first, 'DEMO');
+  l_narrative_demo_second := integrity_engine_pkg.build_narrative(l_battle_r2_3, l_r2_trainer_id, l_score_second, l_reasons_second, 'DEMO');
 
   DBMS_OUTPUT.PUT_LINE('R2 boundary score: ' || l_score_first);
   DBMS_OUTPUT.PUT_LINE('R2 boundary reasons: ' || l_reasons_first);
@@ -76,6 +83,35 @@ BEGIN
 
   IF l_score_first <> l_score_second OR l_reasons_first <> l_reasons_second OR DBMS_LOB.COMPARE(l_narrative_first, l_narrative_second) <> 0 THEN
     RAISE_APPLICATION_ERROR(-20011, 'Deterministic replay check failed for repeated evaluation.');
+  END IF;
+
+  IF DBMS_LOB.COMPARE(l_narrative_demo_first, l_narrative_demo_second) <> 0 THEN
+    RAISE_APPLICATION_ERROR(-20021, 'Demo narrative mode must be deterministic for repeated evaluation.');
+  END IF;
+
+  IF DBMS_LOB.COMPARE(l_narrative_first, l_narrative_demo_first) = 0 THEN
+    RAISE_APPLICATION_ERROR(-20022, 'Analyst and demo narrative modes should produce different text styles.');
+  END IF;
+
+  IF INSTR(DBMS_LOB.SUBSTR(l_narrative_demo_first, 200, 1), 'Gym spotlight:') = 0 THEN
+    RAISE_APPLICATION_ERROR(-20023, 'Demo narrative output did not include the expected style marker.');
+  END IF;
+
+  integrity_engine_pkg.run_batch_with_mode(
+    p_from_ts => SYSTIMESTAMP - INTERVAL '1' DAY,
+    p_to_ts => SYSTIMESTAMP,
+    p_rule_version => 'POC-V1',
+    p_narrative_mode => 'DEMO',
+    p_run_id => l_mode_run_id
+  );
+
+  SELECT COUNT(*) INTO l_mode_row_count
+  FROM integrity_alerts
+  WHERE run_id = l_mode_run_id
+    AND narrative_mode = 'DEMO';
+
+  IF l_mode_row_count = 0 THEN
+    RAISE_APPLICATION_ERROR(-20024, 'run_batch_with_mode DEMO did not persist alerts with narrative_mode=DEMO.');
   END IF;
 
   -- Create a dedicated trainer for the rare-item boundary case.
@@ -156,6 +192,28 @@ BEGIN
     'Y'
   );
 
+  -- Insert valid JSON with missing required contract fields.
+  INSERT INTO behavior_specs (suite_name, given_json, when_json, then_json, priority, active_flag)
+  VALUES (
+    'edge',
+    '{"battle_id": 1}',
+    '{"window_hours": 24}',
+    '{"expect_alert": 1}',
+    2,
+    'Y'
+  );
+
+  -- Insert valid JSON with invalid then.expect_alert value.
+  INSERT INTO behavior_specs (suite_name, given_json, when_json, then_json, priority, active_flag)
+  VALUES (
+    'edge',
+    '{"trainer_id": 1}',
+    '{"window_hours": 24}',
+    '{"expect_alert": 2}',
+    3,
+    'Y'
+  );
+
   spec_runner_pkg.run_suite(
     p_suite_name => 'edge',
     p_run_id => l_spec_run_id
@@ -170,12 +228,23 @@ BEGIN
   WHERE run_id = l_spec_run_id
     AND status_value = 'FAIL';
 
+  SELECT COUNT(*) INTO l_spec_contract_fail_count
+  FROM spec_results
+  WHERE run_id = l_spec_run_id
+    AND status_value = 'FAIL'
+    AND details LIKE 'CONTRACT_ERROR:%';
+
   DBMS_OUTPUT.PUT_LINE('Malformed spec suite run id: ' || l_spec_run_id);
   DBMS_OUTPUT.PUT_LINE('Malformed spec rows: ' || l_spec_total_count);
   DBMS_OUTPUT.PUT_LINE('Malformed spec fail count: ' || l_spec_fail_count);
+  DBMS_OUTPUT.PUT_LINE('Contract validation fail count: ' || l_spec_contract_fail_count);
 
   IF l_spec_total_count = 0 OR l_spec_fail_count = 0 THEN
     RAISE_APPLICATION_ERROR(-20014, 'Malformed spec was not recorded as a controlled FAIL.');
+  END IF;
+
+  IF l_spec_contract_fail_count < 3 THEN
+    RAISE_APPLICATION_ERROR(-20025, 'Expected malformed and missing-field contract failures were not fully recorded.');
   END IF;
 
   COMMIT;

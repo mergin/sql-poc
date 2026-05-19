@@ -25,7 +25,8 @@ CREATE OR REPLACE PACKAGE integrity_engine_pkg AS
     p_battle_id    IN NUMBER,
     p_trainer_id   IN NUMBER,
     p_score        IN NUMBER,
-    p_reasons      IN VARCHAR2
+    p_reasons      IN VARCHAR2,
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST'
   ) RETURN CLOB;
 
   -- Persists a single alert row tied to a run and trainer context.
@@ -35,7 +36,17 @@ CREATE OR REPLACE PACKAGE integrity_engine_pkg AS
     p_run_id       IN NUMBER,
     p_score        IN NUMBER,
     p_reasons      IN VARCHAR2,
-    p_narrative    IN CLOB
+    p_narrative    IN CLOB,
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST'
+  );
+
+  -- Executes a batch while selecting narrative style for all generated alerts.
+  PROCEDURE run_batch_with_mode(
+    p_from_ts        IN TIMESTAMP,
+    p_to_ts          IN TIMESTAMP,
+    p_rule_version   IN VARCHAR2 DEFAULT 'POC-V1',
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST',
+    p_run_id         OUT NUMBER
   );
 END integrity_engine_pkg;
 /

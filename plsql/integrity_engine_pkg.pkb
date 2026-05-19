@@ -216,13 +216,15 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
     p_battle_id    IN NUMBER,
     p_trainer_id   IN NUMBER,
     p_score        IN NUMBER,
-    p_reasons      IN VARCHAR2
+    p_reasons      IN VARCHAR2,
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST'
   ) RETURN CLOB IS
     -- Human-readable narrative fields resolved from trainer and battle context.
     l_name trainers.trainer_name%TYPE;
     l_result battles.result_value%TYPE;
     l_tier battles.league_tier%TYPE;
     l_location battles.battle_location%TYPE;
+    l_mode VARCHAR2(20);
   BEGIN
     SELECT t.trainer_name, b.result_value, b.league_tier, b.battle_location
       INTO l_name, l_result, l_tier, l_location
@@ -231,10 +233,20 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
      WHERE t.trainer_id = p_trainer_id
        AND b.battle_id = p_battle_id;
 
-    RETURN 'Trainer ' || l_name || ' battle ' || p_battle_id ||
-           ' in tier ' || l_tier || ' at ' || l_location ||
-           ' was flagged with integrity score ' || TO_CHAR(p_score) ||
-           ' due to reasons [' || p_reasons || '] after a ' || l_result || ' result.';
+        l_mode := UPPER(NVL(p_narrative_mode, 'ANALYST'));
+
+        IF l_mode = 'DEMO' THEN
+          RETURN 'Gym spotlight: Trainer ' || l_name ||
+            ' faced battle ' || p_battle_id || ' in ' || l_tier ||
+            ' tier at ' || l_location || '. Integrity pulse reached ' ||
+            TO_CHAR(p_score) || ' with triggers [' || p_reasons ||
+            '] after a ' || l_result || ' outcome.';
+        END IF;
+
+        RETURN 'Trainer ' || l_name || ' battle ' || p_battle_id ||
+          ' in tier ' || l_tier || ' at ' || l_location ||
+          ' was flagged with integrity score ' || TO_CHAR(p_score) ||
+          ' due to reasons [' || p_reasons || '] after a ' || l_result || ' result.';
   END build_narrative;
 
   PROCEDURE persist_alert(
@@ -243,9 +255,16 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
     p_run_id       IN NUMBER,
     p_score        IN NUMBER,
     p_reasons      IN VARCHAR2,
-    p_narrative    IN CLOB
+    p_narrative    IN CLOB,
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST'
   ) IS
+    l_mode VARCHAR2(20);
   BEGIN
+    l_mode := UPPER(NVL(p_narrative_mode, 'ANALYST'));
+    IF l_mode NOT IN ('ANALYST', 'DEMO') THEN
+      l_mode := 'ANALYST';
+    END IF;
+
     -- One-row insert keeps alert persistence isolated and reusable.
     INSERT INTO integrity_alerts (
       battle_id,
@@ -253,22 +272,25 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
       run_id,
       integrity_score,
       reason_codes,
-      narrative
+      narrative,
+      narrative_mode
     ) VALUES (
       p_battle_id,
       p_trainer_id,
       p_run_id,
       p_score,
       p_reasons,
-      p_narrative
+      p_narrative,
+      l_mode
     );
   END persist_alert;
 
-  PROCEDURE run_batch(
-    p_from_ts      IN TIMESTAMP,
-    p_to_ts        IN TIMESTAMP,
-    p_rule_version IN VARCHAR2 DEFAULT 'POC-V1',
-    p_run_id       OUT NUMBER
+  PROCEDURE run_batch_with_mode(
+    p_from_ts        IN TIMESTAMP,
+    p_to_ts          IN TIMESTAMP,
+    p_rule_version   IN VARCHAR2 DEFAULT 'POC-V1',
+    p_narrative_mode IN VARCHAR2 DEFAULT 'ANALYST',
+    p_run_id         OUT NUMBER
   ) IS
     -- Run-level state tracked for audit and deterministic replay checks.
     l_run_id NUMBER;
@@ -277,7 +299,13 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
     l_narrative CLOB;
     l_processed_count NUMBER := 0;
     l_alert_count NUMBER := 0;
+    l_mode VARCHAR2(20);
   BEGIN
+    l_mode := UPPER(NVL(p_narrative_mode, 'ANALYST'));
+    IF l_mode NOT IN ('ANALYST', 'DEMO') THEN
+      l_mode := 'ANALYST';
+    END IF;
+
     -- Register run start before processing battles.
     INSERT INTO integrity_run_log (
       from_ts,
@@ -302,8 +330,8 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
       IF l_score > 0 THEN
         -- Only persist alerts for non-zero risk to avoid noisy storage.
         l_reasons := reason_codes(rec.battle_id, p_rule_version);
-        l_narrative := build_narrative(rec.battle_id, rec.trainer_id, l_score, l_reasons);
-        persist_alert(rec.battle_id, rec.trainer_id, l_run_id, l_score, l_reasons, l_narrative);
+        l_narrative := build_narrative(rec.battle_id, rec.trainer_id, l_score, l_reasons, l_mode);
+        persist_alert(rec.battle_id, rec.trainer_id, l_run_id, l_score, l_reasons, l_narrative, l_mode);
         l_alert_count := l_alert_count + 1;
       END IF;
     END LOOP;
@@ -326,6 +354,23 @@ CREATE OR REPLACE PACKAGE BODY integrity_engine_pkg AS
        WHERE run_id = l_run_id;
       COMMIT;
       RAISE;
+  END run_batch_with_mode;
+
+  PROCEDURE run_batch(
+    p_from_ts      IN TIMESTAMP,
+    p_to_ts        IN TIMESTAMP,
+    p_rule_version IN VARCHAR2 DEFAULT 'POC-V1',
+    p_run_id       OUT NUMBER
+  ) IS
+  BEGIN
+    -- Backward-compatible wrapper keeps existing callers unchanged.
+    run_batch_with_mode(
+      p_from_ts => p_from_ts,
+      p_to_ts => p_to_ts,
+      p_rule_version => p_rule_version,
+      p_narrative_mode => 'ANALYST',
+      p_run_id => p_run_id
+    );
   END run_batch;
 END integrity_engine_pkg;
 /

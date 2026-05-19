@@ -135,10 +135,12 @@ CREATE TABLE integrity_alerts (
   integrity_score NUMBER(5,2) NOT NULL,
   reason_codes VARCHAR2(500) NOT NULL,
   narrative CLOB NOT NULL,
+  narrative_mode VARCHAR2(20) DEFAULT 'ANALYST' NOT NULL,
   created_at TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
   CONSTRAINT fk_alert_battle FOREIGN KEY (battle_id) REFERENCES battles(battle_id),
   CONSTRAINT fk_alert_trainer FOREIGN KEY (trainer_id) REFERENCES trainers(trainer_id),
-  CONSTRAINT fk_alert_run FOREIGN KEY (run_id) REFERENCES integrity_run_log(run_id)
+  CONSTRAINT fk_alert_run FOREIGN KEY (run_id) REFERENCES integrity_run_log(run_id),
+  CONSTRAINT chk_alert_mode CHECK (narrative_mode IN ('ANALYST', 'DEMO'))
 );
 
 -- ============================================================================

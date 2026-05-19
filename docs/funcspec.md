@@ -1,3 +1,7 @@
+<!-- markdownlint-disable MD022 MD032 -->
+
+<!-- markdownlint-disable MD022 MD032 -->
+
 # Functional Specification
 
 ## Project
@@ -85,6 +89,9 @@ The system shall support Given/When/Then behavior scenarios and store pass or fa
 ### FR-008 Explainability Queries
 The system shall expose SQL queries for top suspicious trainers, top triggered rules, and integrity by league tier.
 
+### FR-009 Narrative Mode Selection
+The system shall support at least two deterministic narrative styles, ANALYST and DEMO, and record the selected narrative mode with each persisted alert.
+
 ## 8. Non-Functional Requirements
 ### NFR-001 Performance
 The batch job shall process the PoC dataset in under 2 minutes on development hardware.
@@ -97,6 +104,9 @@ Rules shall be stored as data where practical, not embedded only in package code
 
 ### NFR-004 Testability
 All priority scenarios shall be executable automatically and produce repeatable results.
+
+### NFR-005 Contract Validation
+Behavior spec payloads shall be validated for required JSON sections, required fields, and value ranges before execution, with controlled fail outcomes persisted in spec_results.
 
 ## 9. Data Model
 ### 9.1 Core Tables
@@ -120,6 +130,7 @@ For each alert:
 - integrity_score: numeric 0..100
 - reason_codes: delimited list of codes
 - narrative: human-readable text
+- narrative_mode: ANALYST or DEMO
 - triggered_rules: list of rule ids
 
 ## 10. Integrity Rules
@@ -203,6 +214,16 @@ Given seeded alert data.
 When the explainability queries are executed.
 Then top suspicious trainers and top triggered rules are returned.
 
+### SCN-009 Narrative Mode Determinism
+Given the same battle, score, and reason set.
+When narrative output is generated in ANALYST mode and DEMO mode multiple times.
+Then each mode is deterministic across retries and the two modes produce different style text.
+
+### SCN-010 Spec Contract Validation
+Given behavior spec rows with malformed JSON, missing required fields, or invalid value ranges.
+When the spec runner executes the suite.
+Then controlled FAIL rows are written with stable CONTRACT_ERROR details and suite execution continues.
+
 ## 13. Acceptance Criteria
 - AC-001 At least 8 behavior scenarios are defined before package body implementation is finalized.
 - AC-002 At least 6 automated scenario tests pass.
@@ -210,6 +231,8 @@ Then top suspicious trainers and top triggered rules are returned.
 - AC-004 Deterministic replay produces the same results across two runs.
 - AC-005 Explainability queries return meaningful output on seeded data.
 - AC-006 At least one scenario validates a negative case with no alert generated.
+- AC-007 Narrative mode is stored with each alert and supports ANALYST and DEMO values.
+- AC-008 Invalid behavior spec contracts are recorded as controlled FAIL results with parseable CONTRACT_ERROR details.
 
 ## 14. Risks and Mitigations
 - Risk: The theme may feel too playful for some audiences.
@@ -238,6 +261,8 @@ Then top suspicious trainers and top triggered rules are returned.
 - FR-006 -> SCN-006
 - FR-007 -> SCN-001 through SCN-008
 - FR-008 -> SCN-008
+- FR-009 -> SCN-009
+- NFR-005 -> SCN-010
 
 ## 17. Open Decisions
 - Final threshold values for win streak spikes and item abuse.

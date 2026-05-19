@@ -33,6 +33,7 @@ The pipeline does this in order:
 
 - docs/funcspec.md: Functional specification (SSD behavior and requirements).
 - docs/techspec.md: Technical specification (architecture and implementation details).
+- docs/feature-roadmap.md: Prioritized feature roadmap with SSD and test impact mapping.
 - sql/00_run_all.sql: End-to-end execution entrypoint.
 - sql/00_drop_objects.sql: Optional rerun cleanup script.
 - sql/01_schema.sql: DDL for all core tables.
