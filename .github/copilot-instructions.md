@@ -3,7 +3,7 @@
 Maintainer note: Instruction files do not use a `role` field. Use Markdown for project-wide guidance here, and use frontmatter keys such as `applyTo` and `description` only in scoped `*.instructions.md` files.
 
 ## Project Purpose
-This repository contains an Oracle SQL and PL/SQL proof of concept for a Pokemon-themed integrity engine built with Spec Driven Development (SSD).
+This repository contains an Oracle SQL and PL/SQL proof of concept for a Pokemon-themed integrity engine built with Spec Driven Development (SSD), plus a parallel PostgreSQL migration track.
 
 ## Core Principles
 - Follow SSD: update specs before or alongside implementation changes.
@@ -14,6 +14,9 @@ This repository contains an Oracle SQL and PL/SQL proof of concept for a Pokemon
 ## Repository Structure
 - docs/funcspec.md: Functional specification and acceptance criteria.
 - docs/techspec.md: Technical architecture and implementation details.
+- docs/postgresql-migration-guide.md: Phased migration plan and acceptance gates.
+- docs/postgresql-cutover-checklist.md: Operational cutover checklist.
+- docs/postgresql-migration-status.md: Iteration status, blockers, and parity evidence.
 - sql/00_drop_objects.sql: Optional cleanup script for reruns.
 - sql/00_run_all.sql: End-to-end run script.
 - sql/01_schema.sql: DDL definitions.
@@ -21,6 +24,8 @@ This repository contains an Oracle SQL and PL/SQL proof of concept for a Pokemon
 - sql/03_demo_queries.sql: Explainability and leaderboard queries.
 - plsql/: Package specs and bodies.
 - tests/: SQL-based validation scripts.
+- pg/: PostgreSQL schema, functions, and test scripts.
+- parity/: Cross-database parity reports and snapshot helper.
 
 ## SQL and PL/SQL Conventions
 - Target Oracle SQL and PL/SQL syntax only.
@@ -59,6 +64,7 @@ After substantive changes, validate this order:
 - Keep docs/funcspec.md and docs/techspec.md aligned with implementation.
 - Update README.md script index when adding or moving files.
 - Document assumptions and known gaps in docs/techspec.md.
+- Keep docs/postgresql-migration-status.md updated each migration iteration.
 
 ## Preferred Change Style
 - Use minimal diffs and avoid unrelated formatting churn.

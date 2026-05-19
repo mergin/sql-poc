@@ -1,14 +1,21 @@
+<!-- markdownlint-disable MD022 MD032 -->
+
 # Functional Specification
 
 ## Project
 Pokemon Gym League Integrity Engine PoC
 
 ## Document Control
-- Version: 0.1
+- Version: 0.2
 - Date: 2026-05-19
-- Status: Draft
+- Status: Active Draft
 - Owner: Data Platform Engineering
 - Method: SSD (Spec Driven Development)
+
+## Migration Note (May 2026)
+
+This functional contract applies to both the Oracle implementation and the PostgreSQL migration track.
+Behavior parity is required before final cutover.
 
 ## 1. Purpose
 Build a fun proof of concept that evaluates Pokemon gym battle activity for suspicious patterns, then generates readable integrity alerts and short narrative summaries.
